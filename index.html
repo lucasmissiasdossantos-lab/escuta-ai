@@ -126,6 +126,10 @@ details a{color:var(--acc2)}
 #bubblebox span{color:var(--muted)}
 #bbtn{background:#fff;color:#120a24;padding:0 14px;flex:none}
 #bbtn.off{background:var(--acc);color:#fff}
+
+/* no app Android a página vai até a barra de status: dá espaço para ela */
+html.native body{padding-top:calc(40px + env(safe-area-inset-top))}
+html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
 </style>
 </head>
 <body>
@@ -193,6 +197,7 @@ details a{color:var(--acc2)}
 
 <script>
 {
+  if(window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add('native');
   const SECS = 9;
   const $ = id => document.getElementById(id);
   const go = $('go'), stage = $('stage'), status = $('status'), pc = $('pc');
