@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a24">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Escuta Aí">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Escuta Aí — descubra a música</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120a24;--card:#1f1438;--ink:#fff;--muted:#b9acd9;--acc:#ff3d7f;--acc2:#ffb03a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0%,#3a1670 0%,var(--bg) 60%);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+h1{font:800 34px/1.05 Unbounded,sans-serif;margin:8px 0 2px;letter-spacing:-.5px}
+h1 span{color:var(--acc)}
+.sub{color:var(--muted);margin:0 0 24px;text-align:center}
+main{width:100%;max-width:460px;display:flex;flex-direction:column;align-items:center}
+button{font:600 16px Inter,sans-serif;cursor:pointer;border:0;border-radius:14px;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.stage{position:relative;width:230px;height:230px;margin:10px 0 18px;display:grid;place-items:center}
+.ring{position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;border-radius:50%;background:radial-gradient(circle,#ff3d7f00 40%,#ff3d7f66 70%,#c04bff88 100%);opacity:0;pointer-events:none}
+.listening .ring,.waiting .ring{animation:ripple 2.8s cubic-bezier(.2,.6,.35,1) infinite}
+.ring:nth-child(2){animation-delay:.7s!important}
+.ring:nth-child(3){animation-delay:1.4s!important}
+.ring:nth-child(4){animation-delay:2.1s!important}
+@keyframes ripple{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.6);opacity:0}}
+body{overflow-x:clip}
+#status,.row,#result,section,details{position:relative;z-index:1}
+.stage{margin:40px 0 44px}
+#go{position:relative;width:170px;height:170px;border-radius:50%;background:linear-gradient(145deg,var(--acc),#a12bff);color:#fff;box-shadow:0 18px 50px #ff3d7f55;display:grid;place-items:center;transition:transform .15s}
+#go:active{transform:scale(.95)}
+#go svg{width:64px;height:64px}
+#go[disabled]{opacity:1}
+.eq{display:none;align-items:center;gap:6px;height:70px}
+.eq span{width:9px;height:20%;border-radius:6px;background:#fff;transition:height .08s}
+.listening .eq,.waiting .eq{display:flex}
+.listening #go>svg,.waiting #go>svg{display:none}
+.listening #go{animation:breathe 1.2s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.06);box-shadow:0 0 70px #ff3d7fcc,0 0 0 14px #ff3d7f22}}
+.waiting .eq span{animation:bounce 1s ease-in-out infinite}
+.eq span:nth-child(2){animation-delay:.1s}.eq span:nth-child(3){animation-delay:.2s}.eq span:nth-child(4){animation-delay:.3s}.eq span:nth-child(5){animation-delay:.4s}
+@keyframes bounce{50%{height:80%}}
+.searching #go{animation:spin 1.4s linear infinite;background:conic-gradient(var(--acc),#a12bff,var(--acc2),var(--acc))}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dots::after{content:'';animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+#status b{color:#fff;font-size:20px;display:block}
+.prog{position:absolute;inset:-8px;transform:rotate(-90deg)}
+.prog circle{fill:none;stroke:var(--acc2);stroke-width:5;stroke-linecap:round;stroke-dasharray:597;stroke-dashoffset:597}
+#status{min-height:48px;text-align:center;color:var(--muted);margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ghost{background:var(--card);color:var(--ink);padding:0 16px}
+
+#result{width:100%;margin-top:16px}
+.song{background:var(--card);border-radius:20px;padding:16px;display:flex;gap:14px;align-items:center;animation:pop .35s ease-out}
+@keyframes pop{from{transform:translateY(12px);opacity:0}}
+.cover{width:96px;height:96px;border-radius:12px;flex:none;background:#2c1f4e center/cover;display:grid;place-items:center;font-size:36px}
+.song h2{font:600 19px/1.2 Unbounded,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+.song p{margin:0;color:var(--muted);font-size:14px}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.links a{color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;background:#ffffff1a}
+.links a.sp{background:#1db954}.links a.yt{background:#ff0033}
+
+section{width:100%;margin-top:30px}
+h3{font:600 15px Unbounded,sans-serif;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+h3 button{font:400 13px Inter;background:none;color:var(--muted);min-height:32px}
+#hist{list-style:none;margin:0;padding:0}
+#hist li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #ffffff14}
+#hist small{color:var(--muted);white-space:nowrap}
+#hist a{color:var(--ink);text-decoration:none}
+.empty{color:var(--muted);font-size:14px}
+
+details{width:100%;margin-top:24px;background:var(--card);border-radius:16px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+details input{width:100%;font:16px Inter;padding:12px;border-radius:10px;border:1px solid #ffffff30;background:#0d0719;color:#fff;margin:10px 0}
+details p{font-size:14px;color:var(--muted);margin:6px 0}
+details a{color:var(--acc2)}
+.save{background:var(--acc);color:#fff;padding:0 18px}
+
+/* tela de resultado estilo Shazam */
+#sheet{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));background:var(--bg)}
+#sheet.on{display:flex;animation:rise .4s cubic-bezier(.2,.8,.3,1)}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+#sheet .bgart{position:fixed;inset:-40px;background:#3a1670 center/cover;filter:blur(40px) brightness(.45) saturate(1.4);z-index:-1}
+#sheet .top{width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center}
+#close{width:44px;background:#ffffff22;color:#fff;font-size:22px;border-radius:50%}
+#sheet .found{font-weight:600;color:#fff}
+#bigcover{width:min(72vw,300px);aspect-ratio:1;border-radius:18px;margin:18px 0;background:#2c1f4e center/cover;box-shadow:0 24px 60px #0009;display:grid;place-items:center;font-size:80px}
+#sheet h2{font:800 26px/1.15 Unbounded,sans-serif;margin:0;text-align:center;overflow-wrap:anywhere}
+#sheet .art{color:#ffffffcc;font-size:18px;margin:6px 0 2px;text-align:center}
+#sheet .meta{color:#ffffff99;font-size:14px;margin:0 0 22px;text-align:center}
+.opts{width:100%;max-width:460px;display:grid;gap:10px}
+.opts p{margin:0 0 2px;font-weight:600;color:#ffffffcc}
+.app{display:flex;align-items:center;gap:14px;padding:0 16px;min-height:56px;border-radius:16px;background:#ffffff1c;color:#fff;text-decoration:none;font-weight:600;font-size:16px;width:100%;text-align:start}
+.app i{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:800;flex:none}
+.app:active{background:#ffffff33}
+.app.share{background:#fff;color:#120a24}
+.rem{display:flex;align-items:center;gap:10px;color:#ffffffbb;font-size:14px;margin-top:6px;min-height:44px}
+.rem input{width:20px;height:20px;accent-color:var(--acc)}
+#hist li{cursor:pointer}
+
+/* convite para instalar */
+#install{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:none;align-items:center;gap:12px;background:#fff;color:#120a24;border-radius:18px;padding:10px 10px 10px 12px;box-shadow:0 12px 40px #0008;max-width:460px;margin:auto}
+#install.on{display:flex;animation:rise .4s ease-out}
+#install img{width:44px;height:44px;border-radius:12px}
+#install div{flex:1;font-size:14px;line-height:1.3}
+#install b{display:block;font-size:15px}
+#install .yes{background:var(--acc);color:#fff;padding:0 16px}
+#install .no{background:none;color:#120a24aa;width:36px;font-size:18px}
+</style>
+</head>
+<body>
+<h1>Escuta <span>Aí</span></h1>
+<p class="sub">Tocou, gostou, descobriu.</p>
+
+<main>
+  <div class="stage" id="stage">
+    <div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
+    <svg class="prog" viewBox="0 0 202 202"><circle id="pc" cx="101" cy="101" r="95"/></svg>
+    <button id="go" aria-label="Identificar música">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z"/></svg>
+      <div class="eq" id="eq"><span></span><span></span><span></span><span></span><span></span></div>
+    </button>
+  </div>
+  <p id="status">Toque no botão perto da música</p>
+  <div class="row">
+    <button class="ghost" id="up">Enviar arquivo de áudio ou vídeo</button>
+    <input type="file" id="file" accept="audio/*,video/*" hidden>
+  </div>
+
+  <div id="result" aria-live="polite"></div>
+
+  <section>
+    <h3>Descobertas <button id="clr">limpar</button></h3>
+    <ul id="hist"></ul>
+  </section>
+
+  <details id="cfg">
+    <summary>Configurar chave da API</summary>
+    <p>O reconhecimento usa o serviço AudD. Crie uma conta grátis em <a href="https://dashboard.audd.io/" target="_blank" rel="noopener">dashboard.audd.io</a>, copie o token e cole aqui.</p>
+    <input id="key" type="password" placeholder="Cole seu api_token" autocomplete="off">
+    <button class="save" id="savekey">Salvar chave</button>
+    <p id="keymsg"></p>
+  </details>
+</main>
+
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="stitle">
+  <div class="bgart" id="bgart"></div>
+  <div class="top"><span class="found">🎶 Música encontrada</span><button id="close" aria-label="Fechar">✕</button></div>
+  <div id="bigcover"></div>
+  <h2 id="stitle"></h2>
+  <p class="art" id="sartist"></p>
+  <p class="meta" id="smeta"></p>
+  <div class="opts">
+    <p>Abrir com</p>
+    <div id="apps" class="opts"></div>
+    <label class="rem"><input type="checkbox" id="remember"> Lembrar minha escolha</label>
+  </div>
+</div>
+
+<div id="install" role="dialog" aria-label="Instalar app">
+  <img src="icon-192.png" alt="">
+  <div><b>Instale o Escuta Aí</b><span id="itext">Abra direto da tela inicial, em tela cheia.</span></div>
+  <button class="yes" id="iyes">Instalar</button>
+  <button class="no" id="ino" aria-label="Agora não">✕</button>
+</div>
+
+<script>
+{
+  const SECS = 9;
+  const $ = id => document.getElementById(id);
+  const go = $('go'), stage = $('stage'), status = $('status'), pc = $('pc');
+  const store = {
+    get(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d }catch{ return d } },
+    set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch{} }
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  $('key').value = store.get('escutaai_key', '');
+  if(!store.get('escutaai_key', '')) $('cfg').open = true;
+  $('savekey').onclick = () => {
+    store.set('escutaai_key', $('key').value.trim());
+    $('keymsg').textContent = 'Chave salva neste aparelho.';
+    setTimeout(() => $('cfg').open = false, 800);
+  };
+
+  const setStatus = t => status.textContent = t;
+  let busy = false;
+
+  go.onclick = async () => {
+    if(busy) return;
+    if(!window.isSecureContext || location.protocol === 'file:'){ setStatus('O microfone só funciona com o app num link https (ex.: Netlify), aberto no Chrome ou Safari. Por enquanto, use "Enviar arquivo".'); return; }
+    if(!navigator.mediaDevices?.getUserMedia){ setStatus('Este navegador não deu acesso ao microfone. Abra o link no Chrome ou Safari, ou use "Enviar arquivo".'); return; }
+    busy = true; go.disabled = true;
+    stage.classList.add('waiting');
+    status.innerHTML = '<span class="dots">Abrindo o microfone</span>';
+    if(navigator.vibrate) try{ navigator.vibrate(30) }catch{}
+    let stream;
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    }catch(e){
+      busy = false; go.disabled = false;
+      stage.classList.remove('waiting');
+      setStatus(e.name === 'NotAllowedError'
+        ? 'O microfone está bloqueado para este site. Toque no cadeado ao lado do endereço, libere o microfone e recarregue a página.'
+        : e.name === 'NotFoundError' ? 'Não encontrei um microfone neste aparelho.'
+        : 'Não consegui abrir o microfone (' + e.name + '). Abra o link direto no Chrome ou Safari.');
+      return;
+    }
+    const type = ['audio/webm;codecs=opus','audio/mp4','audio/ogg'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+    const rec = new MediaRecorder(stream, type ? {mimeType:type} : undefined);
+    const chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    // barras que reagem ao som captado
+    const bars = [...$('eq').children];
+    let ctx, raf, tick;
+    try{
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser(); an.fftSize = 64;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const data = new Uint8Array(an.frequencyBinCount);
+      const pick = [2, 4, 6, 9, 13];
+      const draw = () => {
+        an.getByteFrequencyData(data);
+        bars.forEach((b, i) => b.style.height = Math.max(14, Math.min(100, data[pick[i]] / 2.2)) + '%');
+        raf = requestAnimationFrame(draw);
+      };
+      draw();
+    }catch{ bars.forEach(b => b.style.animation = 'bounce 1s ease-in-out infinite') }
+
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      cancelAnimationFrame(raf); clearInterval(tick);
+      try{ ctx?.close() }catch{}
+      bars.forEach(b => { b.style.height = ''; b.style.animation = '' });
+      stage.classList.remove('listening');
+      if(navigator.vibrate) try{ navigator.vibrate([20, 60, 20]) }catch{}
+      pc.style.transition = 'none'; pc.style.strokeDashoffset = 597;
+      const blob = new Blob(chunks, {type: rec.mimeType || 'audio/webm'});
+      identify(blob, 'gravacao.' + (blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'));
+    };
+    rec.start();
+    stage.classList.remove('waiting');
+    stage.classList.add('listening');
+    let left = SECS;
+    const say = () => status.innerHTML = `<b class="dots">Ouvindo</b>Mantenha perto da música · ${left}s`;
+    say();
+    tick = setInterval(() => { left = Math.max(0, left - 1); say() }, 1000);
+    requestAnimationFrame(() => {
+      pc.style.transition = `stroke-dashoffset ${SECS}s linear`;
+      pc.style.strokeDashoffset = 0;
+    });
+    setTimeout(() => rec.state !== 'inactive' && rec.stop(), SECS * 1000);
+  };
+
+  $('up').onclick = () => $('file').click();
+  $('file').onchange = e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if(!f || busy) return;
+    if(f.size > 20e6){ setStatus('Arquivo muito grande. Use um trecho de até 20 MB.'); return; }
+    busy = true; go.disabled = true;
+    identify(f, f.name);
+  };
+
+  async function identify(blob, name){
+    stage.classList.add('searching');
+    status.innerHTML = '<b class="dots">Procurando a música</b>';
+    $('result').innerHTML = '';
+    const fd = new FormData();
+    const key = store.get('escutaai_key', '');
+    if(key) fd.append('api_token', key);
+    fd.append('file', blob, name);
+    fd.append('return', 'apple_music,spotify,deezer');
+    try{
+      const r = await fetch('https://api.audd.io/', {method:'POST', body:fd});
+      const j = await r.json();
+      if(j.status === 'error'){
+        const m = j.error?.error_message || 'erro desconhecido';
+        setStatus(/token|limit/i.test(m) ? 'Problema com a chave da API: ' + m : 'Erro: ' + m);
+        if(/token|limit/i.test(m)) $('cfg').open = true;
+      } else if(!j.result){
+        setStatus('Não reconheci. Chegue mais perto do som e tente de novo.');
+      } else {
+        show(j.result);
+        setStatus('Achei! 🎶');
+      }
+    }catch(e){
+      setStatus('Sem conexão com o serviço. Verifique a internet e tente de novo.');
+    }
+    stage.classList.remove('searching');
+    busy = false; go.disabled = false;
+  }
+
+  function art(s){
+    const am = s.apple_music?.artwork?.url;
+    if(am) return am.replace('{w}', '300').replace('{h}', '300');
+    return s.spotify?.album?.images?.[0]?.url || '';
+  }
+
+  function links(s){
+    const q = encodeURIComponent(`${s.artist} ${s.title}`);
+    const sp = s.spotify?.external_urls?.spotify || `https://open.spotify.com/search/${q}`;
+    return `<a class="sp" href="${esc(sp)}" target="_blank" rel="noopener">Spotify</a>
+      <a class="yt" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">YouTube</a>
+      ${s.apple_music?.url ? `<a href="${esc(s.apple_music.url)}" target="_blank" rel="noopener">Apple Music</a>` : ''}
+      <a href="https://www.google.com/search?q=${q}+letra" target="_blank" rel="noopener">Letra</a>`;
+  }
+
+  // transforma a resposta do AudD num registro simples
+  function pack(s){
+    return {
+      t: s.title, a: s.artist, al: s.album || '', y: (s.release_date || '').slice(0, 4),
+      img: art(s),
+      sp: s.spotify?.external_urls?.spotify || '',
+      am: s.apple_music?.url || '',
+      dz: s.deezer?.link || '',
+      sl: s.song_link || '',
+      d: Date.now()
+    };
+  }
+
+  // apps que aparecem na tela "Abrir com"
+  const APPS = [
+    {id:'spotify', n:'Spotify', c:'#1db954', ic:'●', url:x => x.sp || `https://open.spotify.com/search/${q(x)}`},
+    {id:'youtube', n:'YouTube', c:'#ff0033', ic:'▶', url:x => `https://www.youtube.com/results?search_query=${q(x)}`},
+    {id:'ytmusic', n:'YouTube Music', c:'#ff0033', ic:'♫', url:x => `https://music.youtube.com/search?q=${q(x)}`},
+    {id:'deezer', n:'Deezer', c:'#a238ff', ic:'D', url:x => x.dz || `https://www.deezer.com/search/${q(x)}`},
+    {id:'apple', n:'Apple Music', c:'#fa2d48', ic:'♪', url:x => x.am || `https://music.apple.com/br/search?term=${q(x)}`},
+    {id:'amazon', n:'Amazon Music', c:'#25d1da', ic:'a', url:x => `https://music.amazon.com.br/search/${q(x)}`},
+    {id:'letra', n:'Ver a letra', c:'#ffb03a', ic:'“', url:x => `https://www.google.com/search?q=${q(x)}+letra`}
+  ];
+  const q = x => encodeURIComponent(`${x.a} ${x.t}`);
+  let cur = null;
+
+  function openSheet(x, auto){
+    cur = x;
+    const fav = store.get('escutaai_app', '');
+    // se a pessoa marcou "lembrar", abre direto no app escolhido
+    if(auto && fav){
+      const app = APPS.find(p => p.id === fav);
+      if(app){ location.href = app.url(x); }
+    }
+    $('bgart').style.backgroundImage = x.img ? `url("${x.img.replace(/"/g, '%22')}")` : '';
+    $('bigcover').style.backgroundImage = x.img ? `url("${x.img.replace(/"/g, '%22')}")` : '';
+    $('bigcover').textContent = x.img ? '' : '♪';
+    $('stitle').textContent = x.t;
+    $('sartist').textContent = x.a;
+    $('smeta').textContent = [x.al, x.y].filter(Boolean).join(' · ');
+    $('apps').innerHTML = APPS.map(p =>
+      `<a class="app" data-id="${p.id}" href="${esc(p.url(x))}" target="_blank" rel="noopener"><i style="background:${p.c}">${p.ic}</i>${p.n}</a>`
+    ).join('') + `<button class="app share" id="share"><i style="background:#120a24;color:#fff">⇪</i>Outro app do celular…</button>`;
+    $('remember').checked = !!fav;
+    $('sheet').classList.add('on');
+    document.body.style.overflow = 'hidden';
+    $('sheet').scrollTop = 0;
+  }
+  function closeSheet(){
+    $('sheet').classList.remove('on');
+    document.body.style.overflow = '';
+  }
+  $('close').onclick = closeSheet;
+  addEventListener('keydown', e => e.key === 'Escape' && closeSheet());
+
+  $('apps').addEventListener('click', async e => {
+    const a = e.target.closest('.app');
+    if(!a) return;
+    if(a.id === 'share'){
+      // abre a lista de apps do próprio celular
+      const link = cur.sl || cur.sp || `https://www.youtube.com/results?search_query=${q(cur)}`;
+      const data = {title: `${cur.t} — ${cur.a}`, text: `${cur.t} — ${cur.a}`, url: link};
+      if(navigator.share){
+        try{ await navigator.share(data) }catch{}
+      } else {
+        try{ await navigator.clipboard.writeText(`${data.text} ${link}`); a.lastChild.textContent = 'Link copiado!' }
+        catch{ window.open(link, '_blank') }
+      }
+      return;
+    }
+    if($('remember').checked) store.set('escutaai_app', a.dataset.id);
+  });
+  $('remember').onchange = e => { if(!e.target.checked) store.set('escutaai_app', '') };
+
+  function show(s){
+    const x = pack(s);
+    $('result').innerHTML = `<div class="song">
+      <div class="cover" ${x.img ? `style="background-image:url('${esc(x.img)}')"` : ''}>${x.img ? '' : '♪'}</div>
+      <div><h2>${esc(x.t)}</h2><p>${esc(x.a)}</p>
+      <div class="links"><a href="#" id="reopen">Abrir com…</a></div></div></div>`;
+    $('reopen').onclick = e => { e.preventDefault(); openSheet(x) };
+    const h = store.get('escutaai_hist', []);
+    h.unshift(x);
+    store.set('escutaai_hist', h.slice(0, 50));
+    renderHist();
+    if(navigator.vibrate) try{ navigator.vibrate([40, 40, 80]) }catch{}
+    openSheet(x, true);
+  }
+
+  function renderHist(){
+    const h = store.get('escutaai_hist', []);
+    $('hist').innerHTML = h.length ? h.map((x, i) => {
+      const d = new Date(x.d).toLocaleDateString('pt-BR', {day:'2-digit', month:'short'});
+      return `<li data-i="${i}" tabindex="0"><span><b>${esc(x.t)}</b> — ${esc(x.a)}</span><small>${d}</small></li>`;
+    }).join('') : '<li class="empty">As músicas que você descobrir aparecem aqui.</li>';
+  }
+  $('hist').addEventListener('click', e => {
+    const li = e.target.closest('li[data-i]');
+    if(li) openSheet(store.get('escutaai_hist', [])[+li.dataset.i]);
+  });
+  $('clr').onclick = () => { store.set('escutaai_hist', []); renderHist(); };
+  renderHist();
+  // ---- app instalável ----
+  if('serviceWorker' in navigator && location.protocol === 'https:'){
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const dismissed = store.get('escutaai_noinstall', 0) > Date.now() - 7*864e5;
+  let deferred = null;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferred = e;
+    if(!standalone && !dismissed) $('install').classList.add('on');
+  });
+  if(ios && !standalone && !dismissed){
+    $('itext').textContent = 'Toque em Compartilhar ⇪ e depois em "Adicionar à Tela de Início".';
+    $('iyes').style.display = 'none';
+    setTimeout(() => $('install').classList.add('on'), 1500);
+  }
+  $('iyes').onclick = async () => {
+    if(!deferred) return;
+    deferred.prompt();
+    try{ await deferred.userChoice }catch{}
+    deferred = null; $('install').classList.remove('on');
+  };
+  $('ino').onclick = () => { store.set('escutaai_noinstall', Date.now()); $('install').classList.remove('on') };
+  addEventListener('appinstalled', () => $('install').classList.remove('on'));
+}
+</script>
+</body>
+</html>
