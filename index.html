@@ -225,6 +225,7 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     try{ window.Capacitor?.Plugins?.Bubble?.setKey({key: $('key').value.trim()}) }catch{}
     $('keymsg').textContent = 'Chave salva neste aparelho.';
     setTimeout(() => $('cfg').open = false, 800);
+    setTimeout(() => window.__autoBubble?.(), 900);
   };
 
   const setStatus = t => status.textContent = t;
@@ -559,7 +560,8 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     $('bbtn').onclick = async () => {
       if(listening) listening();
       const s = await paint();
-      if(s.running){ await Bubble.stop(); setTimeout(paint, 300); return; }
+      if(s.running){ store.set('escutaai_bubble', false); await Bubble.stop(); setTimeout(paint, 300); return; }
+      store.set('escutaai_bubble', true);
       if(!store.get('escutaai_key', '')){ $('cfg').open = true; $('btext').textContent = 'Primeiro cole a sua chave do AudD em "Configurar chave da API".'; return; }
       if(!s.overlay){
         pendingBubble = true;
@@ -588,7 +590,23 @@ button:active{transform:scale(.94);filter:brightness(.9)}
       const s = await paint();
       if(pendingBubble){ noAutoUntil = Date.now() + 3000; if(s.overlay){ pendingBubble = false; startBubble(); } }
     });
-    pull(); paint();
+    // liga a bolinha sozinha sempre que o app abre (a não ser que você tenha desligado)
+    const autoBubble = async () => {
+      if(store.get('escutaai_bubble', true) === false || !store.get('escutaai_key', '')) return;
+      const s = await paint();
+      if(s.running) return;
+      if(s.overlay){ startBubble(); return; }
+      // primeira vez: pede a permissão de aparecer sobre outros apps uma única vez
+      if(!store.get('escutaai_asked_overlay', false)){
+        store.set('escutaai_asked_overlay', true);
+        pendingBubble = true;
+        $('btext').textContent = 'Ative "Permitir sobreposição" para o Escuta Aí e volte. Só precisa fazer isso uma vez.';
+        try{ await Bubble.openOverlaySettings() }catch{}
+      }
+    };
+    addEventListener('visibilitychange', () => { if(!document.hidden && !pendingBubble) setTimeout(autoBubble, 600) });
+    window.__autoBubble = autoBubble;
+    pull(); paint(); setTimeout(autoBubble, 800);
   }
   window.__skipAuto = () => pendingBubble || Date.now() < noAutoUntil;
   // ondinha no ponto do toque, em todos os botões
