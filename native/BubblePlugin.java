@@ -106,16 +106,13 @@ public class BubblePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Abre a lista de apps de música para tocar a faixa. */
+    /** Abre a lista "Abrir com" do Escuta Aí. */
     @PluginMethod
     public void openWith(PluginCall call) {
-        try {
-            getContext().startActivity(BubbleService.musicChooser(getContext(),
-                    call.getString("title", ""), call.getString("artist", "")));
-            call.resolve();
-        } catch (Exception e) {
-            call.reject("Não consegui abrir a lista de apps");
-        }
+        final String t = call.getString("title", ""), a = call.getString("artist", "");
+        final String sl = call.getString("songLink", ""), sp = call.getString("spotify", "");
+        getActivity().runOnUiThread(() -> AppPicker.show(getActivity(), false, t, a, sl, sp));
+        call.resolve();
     }
 
     /** Devolve as músicas achadas pela bolinha (para o histórico) e limpa a lista. */

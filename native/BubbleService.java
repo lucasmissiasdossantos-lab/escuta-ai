@@ -424,7 +424,6 @@ public class BubbleService extends Service {
         final String q = enc(artist + " " + title);
         final String spotify = x.optString("sp").isEmpty() ? "https://open.spotify.com/search/" + q : x.optString("sp");
         final String youtube = "https://www.youtube.com/results?search_query=" + q;
-        final String share = !x.optString("sl").isEmpty() ? x.optString("sl") : spotify;
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -473,7 +472,10 @@ public class BubbleService extends Service {
         row.setPadding(0, (int) dp(12), 0, 0);
         row.addView(button("Spotify", 0xFF1DB954, 0xFFFFFFFF, v -> open(spotify)), weight());
         row.addView(button("YouTube", 0xFFFF0033, 0xFFFFFFFF, v -> open(youtube)), weight());
-        row.addView(button("Outro app", 0xFFFFFFFF, 0xFF120A24, v -> shareTo(title, artist, share)), weight());
+        row.addView(button("Outro app", 0xFFFFFFFF, 0xFF120A24, v -> {
+            removeCard();
+            AppPicker.show(this, true, title, artist, x.optString("sl"), x.optString("sp"));
+        }), weight());
         box.addView(row);
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -527,48 +529,6 @@ public class BubbleService extends Service {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception e) { toast("Não encontrei um app para abrir"); }
-    }
-
-    private void shareTo(String title, String artist, String link) {
-        removeCard();
-        try { startActivity(musicChooser(this, title, artist)); }
-        catch (Exception e) { toast("Não consegui abrir a lista de apps"); }
-    }
-
-    /**
-     * Lista de apps de música para abrir a faixa:
-     * 1) apps que abrem links do YouTube Music (YouTube Music, InnerTune, Metrolist...)
-     * 2) apps que aceitam o pedido padrão do Android "tocar esta música" (Spotify, Deezer...)
-     * 3) por último, compartilhar o nome + link em qualquer app.
-     */
-    static Intent musicChooser(Context ctx, String title, String artist) {
-        String q = enc(artist + " " + title);
-        String ytm = "https://music.youtube.com/search?q=" + q;
-
-        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(ytm));
-
-        Intent play = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
-        play.putExtra(android.app.SearchManager.QUERY, artist + " " + title);
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, artist);
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, title);
-
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, title + " — " + artist + " " + ytm);
-
-        Intent chooser = Intent.createChooser(view, "Abrir \"" + title + "\" com");
-        java.util.List<Intent> extra = new java.util.ArrayList<>();
-        // um item por app que aceita "tocar esta música"
-        for (android.content.pm.ResolveInfo ri : ctx.getPackageManager().queryIntentActivities(play, 0)) {
-            Intent i = new Intent(play);
-            i.setClassName(ri.activityInfo.packageName, ri.activityInfo.name);
-            extra.add(i);
-        }
-        extra.add(send);
-        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toArray(new Intent[0]));
-        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return chooser;
     }
 
     private void removeCard() {

@@ -130,6 +130,17 @@ details a{color:var(--acc2)}
 /* no app Android a página vai até a barra de status: dá espaço para ela */
 html.native body{padding-top:calc(40px + env(safe-area-inset-top))}
 html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
+
+/* efeito ao tocar nos botões */
+button{transition:transform .12s ease,filter .12s ease;-webkit-tap-highlight-color:transparent;position:relative;overflow:hidden}
+button:active{transform:scale(.94);filter:brightness(.9)}
+.app{position:relative;overflow:hidden}.app:active{transform:scale(.97)}
+#bbtn{min-width:96px;transition:transform .12s ease,background .25s,color .25s}
+#bbtn.wait{opacity:.85;pointer-events:none}
+.rip{position:absolute;border-radius:50%;background:currentColor;opacity:.35;transform:scale(0);animation:rip .55s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(4);opacity:0}}
+@keyframes pop2{40%{transform:scale(1.08)}100%{transform:scale(1)}}
+#bubblebox.flash .dot{animation:pop2 .45s ease}
 </style>
 </head>
 <body>
@@ -432,7 +443,7 @@ html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
       const nativeShare = window.Capacitor?.Plugins?.Share;
       const B = window.Capacitor?.Plugins?.Bubble;
       if(B?.openWith){
-        try{ await B.openWith({title: cur.t, artist: cur.a}) }catch{}
+        try{ await B.openWith({title: cur.t, artist: cur.a, songLink: cur.sl || '', spotify: cur.sp || ''}) }catch{}
       } else if(nativeShare){
         try{ await nativeShare.share({title:data.title, text:data.text, url:link, dialogTitle:'Abrir com'}) }catch{}
       } else if(navigator.share){
@@ -536,10 +547,14 @@ html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
       }catch{ return {} }
     };
     const startBubble = async () => {
+      $('bbtn').textContent = 'Ligando…'; $('bbtn').classList.add('wait');
       try{
         await Bubble.start();
         await paint();
-      }catch(e){ $('btext').textContent = e?.message || 'Não consegui ligar a bolinha.' }
+        $('bubblebox').classList.remove('flash'); void $('bubblebox').offsetWidth; $('bubblebox').classList.add('flash');
+        if(navigator.vibrate) try{ navigator.vibrate(30) }catch{}
+      }catch(e){ $('btext').textContent = e?.message || 'Não consegui ligar a bolinha.'; paint() }
+      $('bbtn').classList.remove('wait');
     };
     $('bbtn').onclick = async () => {
       if(listening) listening();
@@ -576,6 +591,17 @@ html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
     pull(); paint();
   }
   window.__skipAuto = () => pendingBubble || Date.now() < noAutoUntil;
+  // ondinha no ponto do toque, em todos os botões
+  addEventListener('pointerdown', e => {
+    const b = e.target.closest('button, .app');
+    if(!b || b.id === 'go') return;
+    const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height);
+    const w = document.createElement('span');
+    w.className = 'rip';
+    w.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s/2}px;top:${e.clientY - r.top - s/2}px`;
+    b.appendChild(w);
+    setTimeout(() => w.remove(), 600);
+  });
 }
 </script>
 </body>

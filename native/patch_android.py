@@ -3,7 +3,7 @@ import re, shutil, pathlib
 
 root = pathlib.Path('android/app/src/main')
 java = root / 'java/com/escutaai/app'
-for f in ['MainActivity.java', 'BubblePlugin.java', 'BubbleService.java', 'BubbleView.java']:
+for f in ['MainActivity.java', 'BubblePlugin.java', 'BubbleService.java', 'BubbleView.java', 'AppPicker.java']:
     shutil.copy(pathlib.Path('native') / f, java / f)
 
 m = root / 'AndroidManifest.xml'
@@ -25,6 +25,7 @@ if 'BubbleService' not in xml:
 queries = """    <queries>
         <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="text/plain" /></intent>
     </queries>
 """
 if '<queries>' not in xml:
