@@ -48,13 +48,13 @@ body{overflow-x:clip}
 @keyframes breathe{50%{transform:scale(1.06);box-shadow:0 0 70px #ff3d7fcc,0 0 0 14px #ff3d7f22}}
 .waiting .eq span{animation:bounce 1s ease-in-out infinite}
 .eq span:nth-child(2){animation-delay:.1s}.eq span:nth-child(3){animation-delay:.2s}.eq span:nth-child(4){animation-delay:.3s}.eq span:nth-child(5){animation-delay:.4s}
-@keyframes bounce{50%{height:80%}}
+@keyframes bounce{0%,100%{height:18%}50%{height:90%}}
 .searching #go{animation:spin 1.4s linear infinite;background:conic-gradient(var(--acc),#a12bff,var(--acc2),var(--acc))}
 @keyframes spin{to{transform:rotate(360deg)}}
 .dots::after{content:'';animation:dots 1.2s steps(4) infinite}
 @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 #status b{color:#fff;font-size:20px;display:block}
-.prog{position:absolute;inset:-8px;transform:rotate(-90deg)}
+.prog{position:absolute;inset:-8px;transform:rotate(-90deg);pointer-events:none}
 .prog circle{fill:none;stroke:var(--acc2);stroke-width:5;stroke-linecap:round;stroke-dasharray:597;stroke-dashoffset:597}
 #status{min-height:48px;text-align:center;color:var(--muted);margin:0 0 10px}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -150,6 +150,7 @@ details a{color:var(--acc2)}
     <input id="key" type="password" placeholder="Cole seu api_token" autocomplete="off">
     <button class="save" id="savekey">Salvar chave</button>
     <p id="keymsg"></p>
+    <label class="rem" style="color:var(--muted)"><input type="checkbox" id="autostart"> Começar a ouvir sozinho quando eu abrir o app</label>
   </details>
 </main>
 
@@ -195,12 +196,14 @@ details a{color:var(--acc2)}
 
   const setStatus = t => status.textContent = t;
   let busy = false;
+  let listening = null; // função para cancelar a escuta em andamento
 
   go.onclick = async () => {
+    if(listening){ listening(); return; }
     if(busy) return;
     if(!window.isSecureContext || location.protocol === 'file:'){ setStatus('O microfone só funciona com o app num link https (ex.: Netlify), aberto no Chrome ou Safari. Por enquanto, use "Enviar arquivo".'); return; }
     if(!navigator.mediaDevices?.getUserMedia){ setStatus('Este navegador não deu acesso ao microfone. Abra o link no Chrome ou Safari, ou use "Enviar arquivo".'); return; }
-    busy = true; go.disabled = true;
+    busy = true;
     stage.classList.add('waiting');
     status.innerHTML = '<span class="dots">Abrindo o microfone</span>';
     if(navigator.vibrate) try{ navigator.vibrate(30) }catch{}
@@ -218,48 +221,68 @@ details a{color:var(--acc2)}
     }
     const type = ['audio/webm;codecs=opus','audio/mp4','audio/ogg'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
     const rec = new MediaRecorder(stream, type ? {mimeType:type} : undefined);
+    const mime = rec.mimeType || type || 'audio/webm';
+    const name = 'gravacao.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm');
     const chunks = [];
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    // barras que reagem ao som captado
-    const bars = [...$('eq').children];
-    let ctx, raf, tick;
-    try{
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const an = ctx.createAnalyser(); an.fftSize = 64;
-      ctx.createMediaStreamSource(stream).connect(an);
-      const data = new Uint8Array(an.frequencyBinCount);
-      const pick = [2, 4, 6, 9, 13];
-      const draw = () => {
-        an.getByteFrequencyData(data);
-        bars.forEach((b, i) => b.style.height = Math.max(14, Math.min(100, data[pick[i]] / 2.2)) + '%');
-        raf = requestAnimationFrame(draw);
-      };
-      draw();
-    }catch{ bars.forEach(b => b.style.animation = 'bounce 1s ease-in-out infinite') }
 
-    rec.onstop = () => {
+    // Sem AudioContext: ele "pega" o áudio do celular e faz o Spotify/YouTube pausar.
+    // As barras animam só com CSS.
+    const bars = [...$('eq').children];
+    bars.forEach((b, i) => b.style.animation = `bounce ${0.7 + (i % 3) * 0.15}s ease-in-out ${-i * 0.23}s infinite`);
+
+    let done = false, tick, timers = [];
+    const stopAll = () => {
+      timers.forEach(clearTimeout); clearInterval(tick);
+      if(rec.state !== 'inactive') try{ rec.stop() }catch{}
       stream.getTracks().forEach(t => t.stop());
-      cancelAnimationFrame(raf); clearInterval(tick);
-      try{ ctx?.close() }catch{}
       bars.forEach(b => { b.style.height = ''; b.style.animation = '' });
-      stage.classList.remove('listening');
-      if(navigator.vibrate) try{ navigator.vibrate([20, 60, 20]) }catch{}
+      stage.classList.remove('listening', 'searching');
       pc.style.transition = 'none'; pc.style.strokeDashoffset = 597;
-      const blob = new Blob(chunks, {type: rec.mimeType || 'audio/webm'});
-      identify(blob, 'gravacao.' + (blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'));
+      busy = false; go.disabled = false; listening = null;
     };
-    rec.start();
+    const finish = () => { if(done) return false; done = true; stopAll(); return true; };
+    listening = () => { if(finish()) setStatus('Toque no botão perto da música'); };
+
+    // Tenta reconhecer várias vezes enquanto ainda grava: 2s, 3,5s, 5,5s, 8s e 11s.
+    // Na maioria das vezes a primeira já acerta e para na hora.
+    const TRIES = [2000, 3500, 5500, 8000, 11000];
+    const attempt = async last => {
+      if(done) return;
+      const blob = new Blob(chunks, {type: mime});
+      if(blob.size < 2000 && !last) return;
+      const r = await query(blob, name);
+      if(done) return;
+      if(r.result){
+        if(finish()){
+          if(navigator.vibrate) try{ navigator.vibrate([40, 40, 80]) }catch{}
+          show(r.result); setStatus('Achei! 🎶');
+        }
+      } else if(r.error){
+        if(finish()) showError(r.error);
+      } else if(last){
+        if(finish()) setStatus('Não reconheci. Chegue mais perto do som e tente de novo.');
+      }
+    };
+    TRIES.forEach((ms, i) => timers.push(setTimeout(() => {
+      if(done) return;
+      const last = i === TRIES.length - 1;
+      try{ rec.requestData() }catch{}
+      if(last){ try{ rec.stop() }catch{} stage.classList.add('searching'); status.innerHTML = '<b class="dots">Procurando a música</b>'; clearInterval(tick); }
+      setTimeout(() => attempt(last), 200);
+    }, ms)));
+
+    rec.start(500);
     stage.classList.remove('waiting');
     stage.classList.add('listening');
-    let left = SECS;
-    const say = () => status.innerHTML = `<b class="dots">Ouvindo</b>Mantenha perto da música · ${left}s`;
+    let secs = 0;
+    const say = () => status.innerHTML = `<b class="dots">Ouvindo</b>${secs < 2 ? 'Mantenha perto da música' : 'Já estou procurando…'}`;
     say();
-    tick = setInterval(() => { left = Math.max(0, left - 1); say() }, 1000);
+    tick = setInterval(() => { secs++; say() }, 1000);
     requestAnimationFrame(() => {
-      pc.style.transition = `stroke-dashoffset ${SECS}s linear`;
+      pc.style.transition = `stroke-dashoffset ${TRIES.at(-1) / 1000}s linear`;
       pc.style.strokeDashoffset = 0;
     });
-    setTimeout(() => rec.state !== 'inactive' && rec.stop(), SECS * 1000);
   };
 
   $('up').onclick = () => $('file').click();
@@ -271,10 +294,8 @@ details a{color:var(--acc2)}
     identify(f, f.name);
   };
 
-  async function identify(blob, name){
-    stage.classList.add('searching');
-    status.innerHTML = '<b class="dots">Procurando a música</b>';
-    $('result').innerHTML = '';
+  // Envia o áudio ao AudD. Devolve {result} | {error} | {} (não achou)
+  async function query(blob, name){
     const fd = new FormData();
     const key = store.get('escutaai_key', '');
     if(key) fd.append('api_token', key);
@@ -283,19 +304,28 @@ details a{color:var(--acc2)}
     try{
       const r = await fetch('https://api.audd.io/', {method:'POST', body:fd});
       const j = await r.json();
-      if(j.status === 'error'){
-        const m = j.error?.error_message || 'erro desconhecido';
-        setStatus(/token|limit/i.test(m) ? 'Problema com a chave da API: ' + m : 'Erro: ' + m);
-        if(/token|limit/i.test(m)) $('cfg').open = true;
-      } else if(!j.result){
-        setStatus('Não reconheci. Chegue mais perto do som e tente de novo.');
-      } else {
-        show(j.result);
-        setStatus('Achei! 🎶');
-      }
+      if(j.status === 'error') return {error: j.error?.error_message || 'erro desconhecido'};
+      return j.result ? {result: j.result} : {};
     }catch(e){
-      setStatus('Sem conexão com o serviço. Verifique a internet e tente de novo.');
+      return {error: 'offline'};
     }
+  }
+
+  function showError(m){
+    if(m === 'offline') return setStatus('Sem conexão com o serviço. Verifique a internet e tente de novo.');
+    const k = /token|limit/i.test(m);
+    setStatus(k ? 'Problema com a chave da API: ' + m : 'Erro: ' + m);
+    if(k) $('cfg').open = true;
+  }
+
+  async function identify(blob, name){
+    stage.classList.add('searching');
+    status.innerHTML = '<b class="dots">Procurando a música</b>';
+    $('result').innerHTML = '';
+    const r = await query(blob, name);
+    if(r.result){ show(r.result); setStatus('Achei! 🎶') }
+    else if(r.error) showError(r.error);
+    else setStatus('Não reconheci. Tente outro trecho.');
     stage.classList.remove('searching');
     busy = false; go.disabled = false;
   }
@@ -403,7 +433,6 @@ details a{color:var(--acc2)}
     h.unshift(x);
     store.set('escutaai_hist', h.slice(0, 50));
     renderHist();
-    if(navigator.vibrate) try{ navigator.vibrate([40, 40, 80]) }catch{}
     openSheet(x, true);
   }
 
@@ -449,6 +478,22 @@ details a{color:var(--acc2)}
   $('ino').onclick = () => { store.set('escutaai_noinstall', Date.now()); $('install').classList.remove('on') };
   addEventListener('appinstalled', () => $('install').classList.remove('on'));
   }
+  // ---- começar a ouvir sozinho ao abrir / voltar para o app ----
+  const isNative = !!window.Capacitor?.isNativePlatform?.();
+  const auto = () => store.get('escutaai_auto', isNative);
+  $('autostart').checked = auto();
+  $('autostart').onchange = e => store.set('escutaai_auto', e.target.checked);
+  const autoListen = () => {
+    if(!auto() || busy || listening || document.hidden) return;
+    if(!store.get('escutaai_key', '')) return;
+    closeSheet();
+    go.click();
+  };
+  addEventListener('visibilitychange', () => {
+    if(document.hidden){ if(listening) listening(); }
+    else setTimeout(autoListen, 250);
+  });
+  setTimeout(autoListen, 400);
 }
 </script>
 </body>
