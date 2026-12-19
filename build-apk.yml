@@ -1,0 +1,66 @@
+# Monta o app Android (.apk) do Escuta Aí sempre que algo muda no repositório.
+# O arquivo pronto aparece na aba "Releases" do repositório.
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Organizar arquivos do app
+        run: |
+          mkdir -p www assets
+          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png www/
+          cp icon-1024.png assets/icon-only.png
+          cp icon-1024.png assets/icon-foreground.png
+
+      - name: Instalar dependências
+        run: npm install
+
+      - name: Criar projeto Android
+        run: npx cap add android
+
+      - name: Permissão do microfone
+        run: |
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          grep -n "RECORD_AUDIO" android/app/src/main/AndroidManifest.xml
+
+      - name: Ícone e tela de abertura
+        continue-on-error: true
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#ff3d7f' --splashBackgroundColor '#120a24'
+
+      - name: Copiar o app para o Android
+        run: npx cap sync android
+
+      - name: Montar o APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../EscutaAi.apk
+
+      - name: Publicar na aba Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: Escuta Aí v1.${{ github.run_number }}
+          body: Baixe o arquivo EscutaAi.apk no celular Android e abra para instalar.
+          files: EscutaAi.apk

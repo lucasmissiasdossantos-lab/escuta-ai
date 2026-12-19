@@ -1,0 +1,8 @@
+{
+  "appId": "com.escutaai.app",
+  "appName": "Escuta Aí",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#120a24"
+  }
+}

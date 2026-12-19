@@ -377,7 +377,10 @@ details a{color:var(--acc2)}
       // abre a lista de apps do próprio celular
       const link = cur.sl || cur.sp || `https://www.youtube.com/results?search_query=${q(cur)}`;
       const data = {title: `${cur.t} — ${cur.a}`, text: `${cur.t} — ${cur.a}`, url: link};
-      if(navigator.share){
+      const nativeShare = window.Capacitor?.Plugins?.Share;
+      if(nativeShare){
+        try{ await nativeShare.share({title:data.title, text:data.text, url:link, dialogTitle:'Abrir com'}) }catch{}
+      } else if(navigator.share){
         try{ await navigator.share(data) }catch{}
       } else {
         try{ await navigator.clipboard.writeText(`${data.text} ${link}`); a.lastChild.textContent = 'Link copiado!' }
@@ -418,10 +421,12 @@ details a{color:var(--acc2)}
   $('clr').onclick = () => { store.set('escutaai_hist', []); renderHist(); };
   renderHist();
   // ---- app instalável ----
-  if('serviceWorker' in navigator && location.protocol === 'https:'){
+  const native = !!window.Capacitor?.isNativePlatform?.();
+  if(native) document.getElementById('install').remove();
+  if(!native && 'serviceWorker' in navigator && location.protocol === 'https:'){
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = native || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const dismissed = store.get('escutaai_noinstall', 0) > Date.now() - 7*864e5;
   let deferred = null;
@@ -434,6 +439,7 @@ details a{color:var(--acc2)}
     $('iyes').style.display = 'none';
     setTimeout(() => $('install').classList.add('on'), 1500);
   }
+  if(!native){
   $('iyes').onclick = async () => {
     if(!deferred) return;
     deferred.prompt();
@@ -442,6 +448,7 @@ details a{color:var(--acc2)}
   };
   $('ino').onclick = () => { store.set('escutaai_noinstall', Date.now()); $('install').classList.remove('on') };
   addEventListener('appinstalled', () => $('install').classList.remove('on'));
+  }
 }
 </script>
 </body>
