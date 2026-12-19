@@ -120,9 +120,14 @@ public class BubblePlugin extends Plugin {
     public void takeResults(PluginCall call) {
         android.content.SharedPreferences p = getContext().getSharedPreferences("escutaai", Context.MODE_PRIVATE);
         String items = p.getString("results", "[]");
-        p.edit().putString("results", "[]").apply();
+        int used;
+        synchronized (BubbleService.class) {
+            used = p.getInt("used", 0);
+            p.edit().putString("results", "[]").putInt("used", 0).apply();
+        }
         JSObject r = new JSObject();
         r.put("items", items);
+        r.put("used", used);
         call.resolve(r);
     }
 }

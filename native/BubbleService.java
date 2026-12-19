@@ -347,6 +347,7 @@ public class BubbleService extends Service {
 
     private JSONObject query(byte[] audio) throws Exception {
         String key = prefs().getString("key", "");
+        synchronized (BubbleService.class) { prefs().edit().putInt("used", prefs().getInt("used", 0) + 1).apply(); }
         String b = "----EscutaAi" + System.nanoTime();
         HttpURLConnection c = (HttpURLConnection) new URL("https://api.audd.io/").openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(20000);

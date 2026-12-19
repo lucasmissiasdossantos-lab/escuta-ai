@@ -141,6 +141,20 @@ button:active{transform:scale(.94);filter:brightness(.9)}
 @keyframes rip{to{transform:scale(4);opacity:0}}
 @keyframes pop2{40%{transform:scale(1.08)}100%{transform:scale(1)}}
 #bubblebox.flash .dot{animation:pop2 .45s ease}
+
+/* contador de uso do AudD */
+#usage{width:100%;margin-top:14px;background:var(--card);border-radius:18px;padding:14px 16px}
+#usage .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#usage b{font:600 15px Unbounded,sans-serif}
+#usage .big{font-size:26px;font-weight:600}
+#usage .bar{height:10px;border-radius:6px;background:#ffffff1a;margin:10px 0 8px;overflow:hidden}
+#usage .bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--acc2),var(--acc));transition:width .4s}
+#usage.warn .bar i{background:#ff5a4f}
+#usage p{margin:0;color:var(--muted);font-size:13px}
+#usage .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#usage input{width:90px;font:16px Inter;padding:8px 10px;border-radius:10px;border:1px solid #ffffff30;background:#0d0719;color:#fff}
+#usage button{background:#ffffff1a;color:#fff;padding:0 12px;min-height:40px;font-size:14px}
+#usage a{color:var(--acc2);font-size:13px}
 </style>
 </head>
 <body>
@@ -166,6 +180,23 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     <i class="dot"></i>
     <div><b>Bolinha flutuante</b><span id="btext">Descubra músicas sem sair do TikTok, Instagram ou YouTube.</span></div>
     <button id="bbtn">Ativar</button>
+  </div>
+
+  <div id="usage">
+    <div class="top"><b>Requisições do AudD</b><span><span class="big" id="uleft">–</span> <span style="color:var(--muted)">restantes</span></span></div>
+    <div class="bar"><i id="ubar"></i></div>
+    <p id="utext"></p>
+    <details style="margin-top:6px;background:none;padding:0">
+      <summary style="font-size:13px;color:var(--muted)">Ajustar contador</summary>
+      <div class="row2">
+        <label for="ulimit" style="font-size:13px;color:var(--muted)">Grátis na conta:</label>
+        <input id="ulimit" type="number" inputmode="numeric" min="0">
+        <label for="uused" style="font-size:13px;color:var(--muted)">Já usadas:</label>
+        <input id="uused" type="number" inputmode="numeric" min="0">
+        <button id="usave">Salvar</button>
+      </div>
+      <p style="margin-top:8px">O AudD não informa o uso para o app, então ele conta cada busca feita neste celular. O número oficial fica no <a href="https://dashboard.audd.io/" target="_blank" rel="noopener">painel do AudD</a> — se estiver diferente, corrija aqui.</p>
+    </details>
   </div>
 
   <div id="result" aria-live="polite"></div>
@@ -330,6 +361,7 @@ button:active{transform:scale(.94);filter:brightness(.9)}
 
   // Envia o áudio ao AudD. Devolve {result} | {error} | {} (não achou)
   async function query(blob, name){
+    addUsage(1);
     const fd = new FormData();
     const key = store.get('escutaai_key', '');
     if(key) fd.append('api_token', key);
@@ -575,6 +607,7 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     const pull = async () => {
       try{
         const r = await Bubble.takeResults();
+        window.__addUsage?.(r.used || 0);
         const items = JSON.parse(r.items || '[]');
         if(items.length){
           const h = store.get('escutaai_hist', []);
@@ -620,6 +653,31 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     b.appendChild(w);
     setTimeout(() => w.remove(), 600);
   });
+  // ---- contador de requisições ----
+  function addUsage(n){
+    if(!n) return;
+    store.set('escutaai_used', store.get('escutaai_used', 0) + n);
+    paintUsage();
+  }
+  function paintUsage(){
+    const limit = store.get('escutaai_limit', 300), used = store.get('escutaai_used', 0);
+    const left = Math.max(0, limit - used), pct = limit ? Math.min(100, used / limit * 100) : 100;
+    $('uleft').textContent = left.toLocaleString('pt-BR');
+    $('ubar').style.width = pct + '%';
+    $('usage').classList.toggle('warn', pct >= 80);
+    $('utext').textContent = left === 0
+      ? `Você usou ${used.toLocaleString('pt-BR')} de ${limit.toLocaleString('pt-BR')}. Daqui para frente o AudD pode cobrar ou recusar as buscas.`
+      : `Usadas ${used.toLocaleString('pt-BR')} de ${limit.toLocaleString('pt-BR')} grátis. Cada música usa de 1 a 5 buscas.`;
+    $('ulimit').value = limit; $('uused').value = used;
+  }
+  $('usave').onclick = () => {
+    const l = parseInt($('ulimit').value, 10), u = parseInt($('uused').value, 10);
+    if(l >= 0) store.set('escutaai_limit', l);
+    if(u >= 0) store.set('escutaai_used', u);
+    paintUsage();
+  };
+  window.__addUsage = addUsage;
+  paintUsage();
 }
 </script>
 </body>
