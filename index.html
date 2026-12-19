@@ -409,7 +409,7 @@ html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
     $('smeta').textContent = [x.al, x.y].filter(Boolean).join(' · ');
     $('apps').innerHTML = APPS.map(p =>
       `<a class="app" data-id="${p.id}" href="${esc(p.url(x))}" target="_blank" rel="noopener"><i style="background:${p.c}">${p.ic}</i>${p.n}</a>`
-    ).join('') + `<button class="app share" id="share"><i style="background:#120a24;color:#fff">⇪</i>Outro app do celular…</button>`;
+    ).join('') + `<button class="app share" id="share"><i style="background:#120a24;color:#fff">⇪</i>Outro app de música…</button>`;
     $('remember').checked = !!fav;
     $('sheet').classList.add('on');
     document.body.style.overflow = 'hidden';
@@ -430,7 +430,10 @@ html.native #sheet{padding-top:calc(40px + env(safe-area-inset-top))}
       const link = cur.sl || cur.sp || `https://www.youtube.com/results?search_query=${q(cur)}`;
       const data = {title: `${cur.t} — ${cur.a}`, text: `${cur.t} — ${cur.a}`, url: link};
       const nativeShare = window.Capacitor?.Plugins?.Share;
-      if(nativeShare){
+      const B = window.Capacitor?.Plugins?.Bubble;
+      if(B?.openWith){
+        try{ await B.openWith({title: cur.t, artist: cur.a}) }catch{}
+      } else if(nativeShare){
         try{ await nativeShare.share({title:data.title, text:data.text, url:link, dialogTitle:'Abrir com'}) }catch{}
       } else if(navigator.share){
         try{ await navigator.share(data) }catch{}

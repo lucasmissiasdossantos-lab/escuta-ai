@@ -531,12 +531,44 @@ public class BubbleService extends Service {
 
     private void shareTo(String title, String artist, String link) {
         removeCard();
+        try { startActivity(musicChooser(this, title, artist)); }
+        catch (Exception e) { toast("Não consegui abrir a lista de apps"); }
+    }
+
+    /**
+     * Lista de apps de música para abrir a faixa:
+     * 1) apps que abrem links do YouTube Music (YouTube Music, InnerTune, Metrolist...)
+     * 2) apps que aceitam o pedido padrão do Android "tocar esta música" (Spotify, Deezer...)
+     * 3) por último, compartilhar o nome + link em qualquer app.
+     */
+    static Intent musicChooser(Context ctx, String title, String artist) {
+        String q = enc(artist + " " + title);
+        String ytm = "https://music.youtube.com/search?q=" + q;
+
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(ytm));
+
+        Intent play = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+        play.putExtra(android.app.SearchManager.QUERY, artist + " " + title);
+        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
+        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, artist);
+        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, title);
+
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, title + " — " + artist + " " + link);
-        Intent chooser = Intent.createChooser(send, "Abrir com");
+        send.putExtra(Intent.EXTRA_TEXT, title + " — " + artist + " " + ytm);
+
+        Intent chooser = Intent.createChooser(view, "Abrir \"" + title + "\" com");
+        java.util.List<Intent> extra = new java.util.ArrayList<>();
+        // um item por app que aceita "tocar esta música"
+        for (android.content.pm.ResolveInfo ri : ctx.getPackageManager().queryIntentActivities(play, 0)) {
+            Intent i = new Intent(play);
+            i.setClassName(ri.activityInfo.packageName, ri.activityInfo.name);
+            extra.add(i);
+        }
+        extra.add(send);
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toArray(new Intent[0]));
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { startActivity(chooser); } catch (Exception e) { toast("Não consegui abrir a lista de apps"); }
+        return chooser;
     }
 
     private void removeCard() {

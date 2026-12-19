@@ -22,5 +22,12 @@ service = ('        <service android:name=".BubbleService" android:exported="fal
            'android:foregroundServiceType="microphone" />\n    </application>')
 if 'BubbleService' not in xml:
     xml = xml.replace('    </application>', service, 1)
+queries = """    <queries>
+        <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+    </queries>
+"""
+if '<queries>' not in xml:
+    xml = xml.replace('    <application', queries + '    <application', 1)
 m.write_text(xml, encoding='utf-8')
 print(xml)
