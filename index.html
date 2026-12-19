@@ -116,6 +116,16 @@ details a{color:var(--acc2)}
 #install b{display:block;font-size:15px}
 #install .yes{background:var(--acc);color:#fff;padding:0 16px}
 #install .no{background:none;color:#120a24aa;width:36px;font-size:18px}
+
+/* bolinha flutuante (só no app Android) */
+#bubblebox{display:none;width:100%;margin-top:22px;background:linear-gradient(135deg,#ff3d7f33,#a12bff33);border:1px solid #ffffff22;border-radius:18px;padding:14px 16px;gap:14px;align-items:center}
+#bubblebox.on{display:flex}
+#bubblebox .dot{width:44px;height:44px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--acc),#a12bff);box-shadow:0 6px 18px #ff3d7f66}
+#bubblebox div{flex:1;font-size:14px;line-height:1.35}
+#bubblebox b{display:block;font-size:15px}
+#bubblebox span{color:var(--muted)}
+#bbtn{background:#fff;color:#120a24;padding:0 14px;flex:none}
+#bbtn.off{background:var(--acc);color:#fff}
 </style>
 </head>
 <body>
@@ -135,6 +145,12 @@ details a{color:var(--acc2)}
   <div class="row">
     <button class="ghost" id="up">Enviar arquivo de áudio ou vídeo</button>
     <input type="file" id="file" accept="audio/*,video/*" hidden>
+  </div>
+
+  <div id="bubblebox">
+    <i class="dot"></i>
+    <div><b>Bolinha flutuante</b><span id="btext">Descubra músicas sem sair do TikTok, Instagram ou YouTube.</span></div>
+    <button id="bbtn">Ativar</button>
   </div>
 
   <div id="result" aria-live="polite"></div>
@@ -190,6 +206,7 @@ details a{color:var(--acc2)}
   if(!store.get('escutaai_key', '')) $('cfg').open = true;
   $('savekey').onclick = () => {
     store.set('escutaai_key', $('key').value.trim());
+    try{ window.Capacitor?.Plugins?.Bubble?.setKey({key: $('key').value.trim()}) }catch{}
     $('keymsg').textContent = 'Chave salva neste aparelho.';
     setTimeout(() => $('cfg').open = false, 800);
   };
@@ -484,7 +501,7 @@ details a{color:var(--acc2)}
   $('autostart').checked = auto();
   $('autostart').onchange = e => store.set('escutaai_auto', e.target.checked);
   const autoListen = () => {
-    if(!auto() || busy || listening || document.hidden) return;
+    if(!auto() || busy || listening || document.hidden || window.__skipAuto?.()) return;
     if(!store.get('escutaai_key', '')) return;
     closeSheet();
     go.click();
@@ -494,6 +511,63 @@ details a{color:var(--acc2)}
     else setTimeout(autoListen, 250);
   });
   setTimeout(autoListen, 400);
+  // ---- bolinha flutuante (app Android) ----
+  const Bubble = window.Capacitor?.Plugins?.Bubble;
+  let pendingBubble = false, noAutoUntil = 0;
+  if(isNative && Bubble){
+    $('bubblebox').classList.add('on');
+    try{ Bubble.setKey({key: store.get('escutaai_key', '')}) }catch{}
+    const paint = async () => {
+      try{
+        const s = await Bubble.status();
+        $('bbtn').textContent = s.running ? 'Desligar' : 'Ativar';
+        $('bbtn').classList.toggle('off', !!s.running);
+        if(s.running) $('btext').textContent = 'Ligada! Abra o TikTok e toque na bolinha quando tocar a música. Arraste até o ✕ para fechar.';
+        else $('btext').textContent = 'Descubra músicas sem sair do TikTok, Instagram ou YouTube.';
+        return s;
+      }catch{ return {} }
+    };
+    const startBubble = async () => {
+      try{
+        await Bubble.start();
+        await paint();
+      }catch(e){ $('btext').textContent = e?.message || 'Não consegui ligar a bolinha.' }
+    };
+    $('bbtn').onclick = async () => {
+      if(listening) listening();
+      const s = await paint();
+      if(s.running){ await Bubble.stop(); setTimeout(paint, 300); return; }
+      if(!store.get('escutaai_key', '')){ $('cfg').open = true; $('btext').textContent = 'Primeiro cole a sua chave do AudD em "Configurar chave da API".'; return; }
+      if(!s.overlay){
+        pendingBubble = true;
+        $('btext').textContent = 'Ative "Permitir sobreposição" para o Escuta Aí e volte para o app.';
+        try{ await Bubble.openOverlaySettings() }catch{}
+        return;
+      }
+      startBubble();
+    };
+    // músicas achadas pela bolinha entram no histórico
+    const pull = async () => {
+      try{
+        const r = await Bubble.takeResults();
+        const items = JSON.parse(r.items || '[]');
+        if(items.length){
+          const h = store.get('escutaai_hist', []);
+          items.forEach(x => h.unshift(x));
+          store.set('escutaai_hist', h.slice(0, 50));
+          renderHist();
+        }
+      }catch{}
+    };
+    addEventListener('visibilitychange', async () => {
+      if(document.hidden) return;
+      pull();
+      const s = await paint();
+      if(pendingBubble){ noAutoUntil = Date.now() + 3000; if(s.overlay){ pendingBubble = false; startBubble(); } }
+    });
+    pull(); paint();
+  }
+  window.__skipAuto = () => pendingBubble || Date.now() < noAutoUntil;
 }
 </script>
 </body>

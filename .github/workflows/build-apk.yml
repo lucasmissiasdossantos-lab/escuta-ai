@@ -38,10 +38,8 @@ jobs:
       - name: Criar projeto Android
         run: npx cap add android
 
-      - name: Permissão do microfone
-        run: |
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
-          grep -n "RECORD_AUDIO" android/app/src/main/AndroidManifest.xml
+      - name: Bolinha flutuante e permissões
+        run: python3 native/patch_android.py
 
       - name: Número da versão
         run: |
