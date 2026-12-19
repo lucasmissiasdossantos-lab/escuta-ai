@@ -43,6 +43,7 @@ public class AppPicker {
         CharSequence label;
         Drawable icon;
         Intent intent;
+        String kind;
     }
 
     /** overlay = true quando chamado pela bolinha (por cima de outros apps). */
@@ -85,41 +86,49 @@ public class AppPicker {
         }
     }
 
-    static List<Entry> entries(Context ctx, String title, String artist, String yt, String spotify) {
-        PackageManager pm = ctx.getPackageManager();
+    /** Monta o pedido para abrir a música num tipo de app (YouTube Music, YouTube, Spotify...). */
+    static Intent build(String kind, String title, String artist, String yt, String spotify) {
         String q = enc(artist + " " + title);
         String ytm = yt != null ? "https://music.youtube.com/watch?v=" + yt : "https://music.youtube.com/search?q=" + q;
         String ytv = yt != null ? "https://www.youtube.com/watch?v=" + yt : "https://www.youtube.com/results?search_query=" + q;
         String sp = spotify != null && !spotify.isEmpty() ? spotify : "https://open.spotify.com/search/" + q;
+        switch (kind) {
+            case "ytm": return new Intent(Intent.ACTION_VIEW, Uri.parse(ytm));
+            case "ytv": return new Intent(Intent.ACTION_VIEW, Uri.parse(ytv));
+            case "sp": return new Intent(Intent.ACTION_VIEW, Uri.parse(sp));
+            case "dz": return new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.deezer.com/search/" + q));
+            case "play": {
+                Intent play = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+                play.putExtra(android.app.SearchManager.QUERY, artist + " " + title);
+                play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
+                play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, artist);
+                play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, title);
+                return play;
+            }
+            default: {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, title + " — " + artist + "\n" + ytv);
+                return send;
+            }
+        }
+    }
 
+    static List<Entry> entries(Context ctx, String title, String artist, String yt, String spotify) {
+        PackageManager pm = ctx.getPackageManager();
         // navegadores aparecem só se nada mais abrir o link
         Set<String> browsers = new HashSet<>();
         for (ResolveInfo ri : pm.queryIntentActivities(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")), PackageManager.MATCH_DEFAULT_ONLY)) {
             browsers.add(ri.activityInfo.packageName);
         }
-
         LinkedHashMap<String, Entry> map = new LinkedHashMap<>();
-        add(ctx, pm, map, new Intent(Intent.ACTION_VIEW, Uri.parse(ytm)), browsers);
-        add(ctx, pm, map, new Intent(Intent.ACTION_VIEW, Uri.parse(ytv)), browsers);
-        add(ctx, pm, map, new Intent(Intent.ACTION_VIEW, Uri.parse(sp)), browsers);
-        add(ctx, pm, map, new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.deezer.com/search/" + q)), browsers);
-
-        Intent play = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
-        play.putExtra(android.app.SearchManager.QUERY, artist + " " + title);
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, artist);
-        play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, title);
-        add(ctx, pm, map, play, null);
-
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, title + " — " + artist + "\n" + ytv);
-        add(ctx, pm, map, send, null);
-
+        for (String k : new String[]{"ytm", "ytv", "sp", "dz"}) add(ctx, pm, map, build(k, title, artist, yt, spotify), k, browsers);
+        add(ctx, pm, map, build("play", title, artist, yt, spotify), "play", null);
+        add(ctx, pm, map, build("send", title, artist, yt, spotify), "send", null);
         return new ArrayList<>(map.values());
     }
 
-    private static void add(Context ctx, PackageManager pm, LinkedHashMap<String, Entry> map, Intent base, Set<String> skip) {
+    private static void add(Context ctx, PackageManager pm, LinkedHashMap<String, Entry> map, Intent base, String kind, Set<String> skip) {
         List<ResolveInfo> list;
         try { list = pm.queryIntentActivities(base, PackageManager.MATCH_DEFAULT_ONLY); }
         catch (Exception e) { return; }
@@ -133,8 +142,57 @@ public class AppPicker {
             e.intent = new Intent(base);
             e.intent.setClassName(pkg, ri.activityInfo.name);
             e.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            e.kind = kind;
             map.put(pkg, e);
         }
+    }
+
+
+    // ---------- app padrão ----------
+    private static android.content.SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences("escutaai", Context.MODE_PRIVATE);
+    }
+
+    /** Nome do app padrão, ou "" se não tiver. */
+    public static String favoriteLabel(Context ctx) {
+        android.content.SharedPreferences p = prefs(ctx);
+        String pkg = p.getString("fav_pkg", "");
+        if (pkg.isEmpty()) return "";
+        try { ctx.getPackageManager().getPackageInfo(pkg, 0); }
+        catch (Exception e) { clearFavorite(ctx); return ""; }  // app foi desinstalado
+        return p.getString("fav_label", "");
+    }
+
+    public static void clearFavorite(Context ctx) {
+        prefs(ctx).edit().remove("fav_pkg").remove("fav_cls").remove("fav_kind").remove("fav_label").apply();
+    }
+
+    private static void saveFavorite(Context ctx, Entry e) {
+        prefs(ctx).edit()
+                .putString("fav_pkg", e.intent.getComponent().getPackageName())
+                .putString("fav_cls", e.intent.getComponent().getClassName())
+                .putString("fav_kind", e.kind)
+                .putString("fav_label", e.label.toString())
+                .apply();
+    }
+
+    /** Abre a música direto no app padrão. */
+    public static void openFavorite(final Context ctx, final boolean overlay, final String title, final String artist,
+                                    final String songLink, final String spotify) {
+        android.content.SharedPreferences p = prefs(ctx);
+        final String pkg = p.getString("fav_pkg", ""), cls = p.getString("fav_cls", ""), kind = p.getString("fav_kind", "send");
+        if (pkg.isEmpty()) { show(ctx, overlay, title, artist, songLink, spotify); return; }
+        final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            String yt = (kind.equals("ytm") || kind.equals("ytv") || kind.equals("send")) ? findYoutubeId(songLink) : null;
+            final Intent i = build(kind, title, artist, yt, spotify);
+            i.setClassName(pkg, cls);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ui.post(() -> {
+                try { ctx.startActivity(i); }
+                catch (Exception e) { clearFavorite(ctx); Toast.makeText(ctx, "Não consegui abrir o app padrão. Escolha outro.", Toast.LENGTH_SHORT).show(); }
+            });
+        }).start();
     }
 
     private static void dialog(final Context ctx, boolean overlay, String title, final List<Entry> list) {
@@ -162,14 +220,38 @@ public class AppPicker {
                 return row;
             }
         };
-        AlertDialog dlg = new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.ListView lv = new android.widget.ListView(ctx);
+        lv.setAdapter(adapter);
+        // altura da lista: até 7 apps, no máximo 60% da tela
+        int maxH = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.6);
+        int listH = Math.min(maxH, (int) (Math.min(list.size(), 7) * 62 * d));
+        wrap.addView(lv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, listH));
+        final android.widget.CheckBox always = new android.widget.CheckBox(ctx);
+        always.setText("Sempre usar este app");
+        always.setTextSize(15);
+        always.setChecked(true);
+        always.setPadding((int) (8 * d), (int) (12 * d), 0, (int) (12 * d));
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins((int) (16 * d), 0, (int) (16 * d), 0);
+        wrap.addView(always, cbp);
+
+        final AlertDialog dlg = new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Abrir \"" + title + "\" com")
-                .setAdapter(adapter, (di, which) -> {
-                    try { ctx.startActivity(list.get(which).intent); }
-                    catch (Exception e) { Toast.makeText(ctx, "Não consegui abrir esse app", Toast.LENGTH_SHORT).show(); }
-                })
+                .setView(wrap)
                 .setNegativeButton("Cancelar", null)
                 .create();
+        lv.setOnItemClickListener((parent, view, which, id) -> {
+            Entry e = list.get(which);
+            if (always.isChecked()) {
+                saveFavorite(ctx, e);
+                Toast.makeText(ctx, e.label + " virou o seu app padrão", Toast.LENGTH_SHORT).show();
+            }
+            dlg.dismiss();
+            try { ctx.startActivity(e.intent); }
+            catch (Exception ex) { Toast.makeText(ctx, "Não consegui abrir esse app", Toast.LENGTH_SHORT).show(); }
+        });
         if (overlay && dlg.getWindow() != null) {
             dlg.getWindow().setType(Build.VERSION.SDK_INT >= 26
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

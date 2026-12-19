@@ -59,8 +59,8 @@ public class BubbleService extends Service {
     public static final String ACTION_STOP = "com.escutaai.app.STOP_BUBBLE";
     public static volatile boolean running = false;
 
-    private static final int RATE = 16000;
-    private static final int[] TRIES = {2000, 3500, 5500, 8000, 11000};
+    private static final int RATE = 44100;  // qualidade de CD: reconhece melhor que 16 kHz
+    private static final int[] TRIES = {1800, 3000, 4500, 7000, 10000};
     private static final String CHANNEL = "bolinha";
 
     private WindowManager wm;
@@ -261,10 +261,10 @@ public class BubbleService extends Service {
         if (last) { recording = false; releaseRec(); }
         final byte[] data;
         synchronized (pcm) { data = pcm.toByteArray(); }
-        if (data.length < RATE) { if (last) finishNotFound(sess); return; }
+        if (data.length < RATE * 2) { if (last) finishNotFound(sess); return; }
         pool.execute(() -> {
             JSONObject res = null; String err = null;
-            try { res = query(wav(data)); } catch (Exception e) { err = "offline"; }
+            try { res = query(wav(louder(data))); } catch (Exception e) { err = "offline"; }
             final JSONObject fr = res; final String fe = err;
             ui.post(() -> handle(sess, last, fr, fe));
         });
@@ -328,6 +328,26 @@ public class BubbleService extends Service {
             try { r.stop(); } catch (Exception ignored) {}
             try { r.release(); } catch (Exception ignored) {}
         }
+    }
+
+    /** Aumenta o volume de gravações baixas (música longe ou no próprio celular) sem estourar. */
+    private static byte[] louder(byte[] in) {
+        int n = in.length / 2, peak = 1;
+        for (int i = 0; i < n; i++) {
+            int s = (short) ((in[2 * i] & 0xff) | (in[2 * i + 1] << 8));
+            int a = Math.abs(s);
+            if (a > peak) peak = a;
+        }
+        float gain = Math.min(8f, 29000f / peak);
+        if (gain <= 1.05f) return in;
+        byte[] out = new byte[n * 2];
+        for (int i = 0; i < n; i++) {
+            int s = (short) ((in[2 * i] & 0xff) | (in[2 * i + 1] << 8));
+            int v = Math.max(-32768, Math.min(32767, Math.round(s * gain)));
+            out[2 * i] = (byte) (v & 0xff);
+            out[2 * i + 1] = (byte) ((v >> 8) & 0xff);
+        }
+        return out;
     }
 
     // ---------- AudD ----------
@@ -469,13 +489,25 @@ public class BubbleService extends Service {
         top.addView(close, new LinearLayout.LayoutParams(closeSize, closeSize));
         box.addView(top);
 
+        final String sl = x.optString("sl"), spRaw = x.optString("sp");
+        String fav = AppPicker.favoriteLabel(this);
+        if (!fav.isEmpty()) {
+            // app padrão em destaque
+            LinearLayout favRow = new LinearLayout(this);
+            favRow.setPadding(0, (int) dp(12), 0, 0);
+            favRow.addView(button("▶  Abrir no " + fav, 0xFFFF3D7F, 0xFFFFFFFF, v -> {
+                removeCard();
+                AppPicker.openFavorite(this, true, title, artist, sl, spRaw);
+            }), weight());
+            box.addView(favRow);
+        }
         LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, (int) dp(12), 0, 0);
+        row.setPadding(0, (int) dp(8), 0, 0);
         row.addView(button("Spotify", 0xFF1DB954, 0xFFFFFFFF, v -> open(spotify)), weight());
         row.addView(button("YouTube", 0xFFFF0033, 0xFFFFFFFF, v -> open(youtube)), weight());
-        row.addView(button("Outro app", 0xFFFFFFFF, 0xFF120A24, v -> {
+        row.addView(button(fav.isEmpty() ? "Outro app" : "Outros…", 0xFFFFFFFF, 0xFF120A24, v -> {
             removeCard();
-            AppPicker.show(this, true, title, artist, x.optString("sl"), x.optString("sp"));
+            AppPicker.show(this, true, title, artist, sl, spRaw);
         }), weight());
         box.addView(row);
 
@@ -516,6 +548,9 @@ public class BubbleService extends Service {
         b.setText(text); b.setTextColor(fg); b.setTextSize(14);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setPadding((int) dp(8), 0, (int) dp(8), 0);
         GradientDrawable g = new GradientDrawable();
         g.setColor(bgColor); g.setCornerRadius(dp(22));
         b.setBackground(g);

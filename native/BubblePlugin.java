@@ -115,6 +115,27 @@ public class BubblePlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void getFavorite(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("label", AppPicker.favoriteLabel(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void clearFavorite(PluginCall call) {
+        AppPicker.clearFavorite(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openFavorite(PluginCall call) {
+        final String t = call.getString("title", ""), a = call.getString("artist", "");
+        final String sl = call.getString("songLink", ""), sp = call.getString("spotify", "");
+        getActivity().runOnUiThread(() -> AppPicker.openFavorite(getActivity(), false, t, a, sl, sp));
+        call.resolve();
+    }
+
     /** Devolve as músicas achadas pela bolinha (para o histórico) e limpa a lista. */
     @PluginMethod
     public void takeResults(PluginCall call) {

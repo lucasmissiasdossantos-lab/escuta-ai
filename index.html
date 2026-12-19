@@ -155,6 +155,8 @@ button:active{transform:scale(.94);filter:brightness(.9)}
 #usage input{width:90px;font:16px Inter;padding:8px 10px;border-radius:10px;border:1px solid #ffffff30;background:#0d0719;color:#fff}
 #usage button{background:#ffffff1a;color:#fff;padding:0 12px;min-height:40px;font-size:14px}
 #usage a{color:var(--acc2);font-size:13px}
+
+.app.favapp{background:linear-gradient(135deg,var(--acc),#a12bff);font-size:17px;min-height:62px}
 </style>
 </head>
 <body>
@@ -309,9 +311,9 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     const finish = () => { if(done) return false; done = true; stopAll(); return true; };
     listening = () => { if(finish()) setStatus('Toque no botão perto da música'); };
 
-    // Tenta reconhecer várias vezes enquanto ainda grava: 2s, 3,5s, 5,5s, 8s e 11s.
+    // Tenta reconhecer várias vezes enquanto ainda grava: 1,8s, 3s, 4,5s, 7s e 10s.
     // Na maioria das vezes a primeira já acerta e para na hora.
-    const TRIES = [2000, 3500, 5500, 8000, 11000];
+    const TRIES = [1800, 3000, 4500, 7000, 10000];
     const attempt = async last => {
       if(done) return;
       const blob = new Blob(chunks, {type: mime});
@@ -441,7 +443,7 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     cur = x;
     const fav = store.get('escutaai_app', '');
     // se a pessoa marcou "lembrar", abre direto no app escolhido
-    if(auto && fav){
+    if(auto && fav && !window.Capacitor?.Plugins?.Bubble){
       const app = APPS.find(p => p.id === fav);
       if(app){ location.href = app.url(x); }
     }
@@ -451,10 +453,15 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     $('stitle').textContent = x.t;
     $('sartist').textContent = x.a;
     $('smeta').textContent = [x.al, x.y].filter(Boolean).join(' · ');
-    $('apps').innerHTML = APPS.map(p =>
+    const B = window.Capacitor?.Plugins?.Bubble;
+    const nfav = B ? (window.__favLabel || '') : '';
+    const favBtn = nfav ? `<button class="app favapp" id="favapp"><i style="background:var(--acc)">▶</i>Abrir no ${esc(nfav)}</button>` : '';
+    $('apps').innerHTML = favBtn + APPS.map(p =>
       `<a class="app" data-id="${p.id}" href="${esc(p.url(x))}" target="_blank" rel="noopener"><i style="background:${p.c}">${p.ic}</i>${p.n}</a>`
-    ).join('') + `<button class="app share" id="share"><i style="background:#120a24;color:#fff">⇪</i>Outro app de música…</button>`;
+    ).join('') + `<button class="app share" id="share"><i style="background:#120a24;color:#fff">⇪</i>${nfav ? 'Outros apps… (trocar o padrão)' : 'Outro app de música…'}</button>`;
     $('remember').checked = !!fav;
+    // no app Android o padrão é escolhido na lista "Outro app"; o "lembrar" antigo fica escondido
+    $('remember').closest('label').style.display = B ? 'none' : '';
     $('sheet').classList.add('on');
     document.body.style.overflow = 'hidden';
     $('sheet').scrollTop = 0;
@@ -469,6 +476,10 @@ button:active{transform:scale(.94);filter:brightness(.9)}
   $('apps').addEventListener('click', async e => {
     const a = e.target.closest('.app');
     if(!a) return;
+    if(a.id === 'favapp'){
+      try{ await window.Capacitor.Plugins.Bubble.openFavorite({title: cur.t, artist: cur.a, songLink: cur.sl || '', spotify: cur.sp || ''}) }catch{}
+      return;
+    }
     if(a.id === 'share'){
       // abre a lista de apps do próprio celular
       const link = cur.sl || cur.sp || `https://www.youtube.com/results?search_query=${q(cur)}`;
@@ -639,6 +650,9 @@ button:active{transform:scale(.94);filter:brightness(.9)}
     };
     addEventListener('visibilitychange', () => { if(!document.hidden && !pendingBubble) setTimeout(autoBubble, 600) });
     window.__autoBubble = autoBubble;
+    const loadFav = async () => { try{ window.__favLabel = (await Bubble.getFavorite()).label || '' }catch{} };
+    addEventListener('visibilitychange', () => { if(!document.hidden) loadFav() });
+    loadFav();
     pull(); paint(); setTimeout(autoBubble, 800);
   }
   window.__skipAuto = () => pendingBubble || Date.now() < noAutoUntil;
